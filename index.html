@@ -1,1 +1,243 @@
 
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SiKepo - Pengingat Kemoterapi</title>
+
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px;
+  font-family: Arial, sans-serif;
+  background: #f4f7fb;
+  color: #263247;
+}
+.container {
+  max-width: 480px;
+  margin: auto;
+  background: white;
+  padding: 24px;
+  border-radius: 18px;
+  box-shadow: 0 5px 20px #00000010;
+}
+h1 {
+  text-align: center;
+  color: #4778b8;
+  margin-bottom: 6px;
+}
+.subtitle {
+  text-align: center;
+  color: #718096;
+  margin-top: 0;
+  margin-bottom: 25px;
+}
+label {
+  display: block;
+  font-weight: bold;
+  margin-top: 16px;
+}
+input {
+  width: 100%;
+  padding: 12px;
+  margin-top: 7px;
+  border: 1px solid #d8deea;
+  border-radius: 9px;
+  font-size: 16px;
+}
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 18px;
+  border: none;
+  border-radius: 10px;
+  background: #4778b8;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+.secondary {
+  background: #eaf1fb;
+  color: #315b91;
+}
+#qr {
+  display: flex;
+  justify-content: center;
+  margin: 22px auto;
+}
+#qr canvas, #qr img {
+  max-width: 100%;
+}
+.notice {
+  background: #eef5ff;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 16px;
+}
+.hidden { display: none; }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>SiKepo</h1>
+<p class="subtitle">Sistem Pengingat Jadwal Kemoterapi</p>
+
+<div id="nursePage">
+  <label>Tanggal kunjungan</label>
+  <input type="date" id="date">
+
+  <label>Jam kunjungan</label>
+  <input type="time" id="time" value="08:00">
+
+  <label>Durasi kunjungan (jam)</label>
+  <input type="number" id="duration" value="1" min="1">
+
+  <button onclick="makeQR()">Buat QR Jadwal</button>
+
+  <div id="qr"></div>
+
+  <div id="qrHelp" class="notice hidden">
+    QR berhasil dibuat. Pasien dapat scan QR ini untuk membuka jadwal
+    dan menambahkannya ke kalender HP.
+  </div>
+</div>
+
+<div id="patientPage" class="hidden">
+  <div class="notice">
+    <b>Jadwal Kunjungan Kemoterapi</b>
+    <p id="scheduleText"></p>
+    Scan QR ini untuk membuka jadwal SiKepo.
+  </div>
+
+  <button onclick="downloadCalendar()">
+    Tambahkan ke Kalender HP
+  </button>
+
+  <p class="notice">
+    Setelah file kalender terbuka, pilih Tambahkan atau Simpan
+    di aplikasi kalender HP kamu. Aktifkan pengingat pada kalender.
+  </p>
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script>
+const params = new URLSearchParams(window.location.search);
+const patientDate = params.get("date");
+const patientTime = params.get("time");
+const patientDuration = params.get("duration");
+
+function showPatientPage() {
+  document.getElementById("nursePage").classList.add("hidden");
+  document.getElementById("patientPage").classList.remove("hidden");
+
+  const dateText = new Date(patientDate + "T00:00:00")
+    .toLocaleDateString("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+
+  document.getElementById("scheduleText").textContent =
+    dateText + " pukul " + patientTime;
+}
+
+if (patientDate && patientTime && patientDuration) {
+  showPatientPage();
+}
+
+function makeQR() {
+  const date = document.getElementById("date").value;
+  const time = document.getElementById("time").value;
+  const duration = document.getElementById("duration").value;
+
+  if (!date || !time || !duration || Number(duration) < 1) {
+    alert("Lengkapi tanggal, jam, dan durasi terlebih dahulu.");
+    return;
+  }
+
+  if (typeof QRCode === "undefined") {
+    alert("QR belum termuat. Pastikan internet aktif lalu refresh halaman.");
+    return;
+  }
+
+  const scheduleURL = new URL(window.location.href);
+  scheduleURL.search = "";
+  scheduleURL.searchParams.set("date", date);
+  scheduleURL.searchParams.set("time", time);
+  scheduleURL.searchParams.set("duration", duration);
+
+  const qrArea = document.getElementById("qr");
+  qrArea.innerHTML = "";
+
+  new QRCode(qrArea, {
+    text: scheduleURL.toString(),
+    width: 230,
+    height: 230,
+    correctLevel: QRCode.CorrectLevel.M
+  });
+
+  document.getElementById("qrHelp").classList.remove("hidden");
+}
+
+function downloadCalendar() {
+  if (!patientDate || !patientTime || !patientDuration) {
+    alert("Jadwal tidak ditemukan.");
+    return;
+  }
+
+  const start = new Date(patientDate + "T" + patientTime + ":00");
+  const end = new Date(
+    start.getTime() + Number(patientDuration) * 60 * 60 * 1000
+  );
+
+  function toICS(date) {
+    return date.getFullYear()
+      + String(date.getMonth() + 1).padStart(2, "0")
+      + String(date.getDate()).padStart(2, "0")
+      + "T"
+      + String(date.getHours()).padStart(2, "0")
+      + String(date.getMinutes()).padStart(2, "0")
+      + "00";
+  }
+
+  const ics =
+    "BEGIN:VCALENDAR\r\n" +
+    "VERSION:2.0\r\n" +
+    "PRODID:-//SiKepo//Jadwal Kemoterapi//ID\r\n" +
+    "CALSCALE:GREGORIAN\r\n" +
+    "BEGIN:VEVENT\r\n" +
+    "UID:" + Date.now() + "@sikepo\r\n" +
+    "DTSTAMP:" + toICS(new Date()) + "\r\n" +
+    "DTSTART;TZID=Asia/Jakarta:" + toICS(start) + "\r\n" +
+    "DTEND;TZID=Asia/Jakarta:" + toICS(end) + "\r\n" +
+    "SUMMARY:Jadwal Kunjungan Kemoterapi\r\n" +
+    "DESCRIPTION:Pengingat jadwal kunjungan kemoterapi. Konfirmasi jadwal dengan petugas kesehatan.\r\n" +
+    "END:VEVENT\r\n" +
+    "END:VCALENDAR";
+
+  const blob = new Blob([ics], {
+    type: "text/calendar;charset=utf-8"
+  });
+
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "jadwal-kunjungan-sikepo.ics";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+</script>
+
+</body>
+</html>
+
